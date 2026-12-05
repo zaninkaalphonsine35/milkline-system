@@ -8,6 +8,7 @@ Milkline is a React and Express application for farmer records, milk collection,
 2. Copy `Backend/Nodejs/.env.example` to `Backend/Nodejs/.env` and set your MySQL password and a unique, long `JWT_SECRET`.
 3. Run `npm install` in the workspace root and in `Backend/Nodejs` if dependencies are not installed.
 4. From the workspace root, run `npm run dev` to start Vite and the API together.
+   Alternatively, run `cd Backend && npm run dev` to start only the API, or `cd Backend/Nodejs && npm run dev` for the backend package directly.
 5. Open the Vite URL shown in the terminal. The API defaults to `http://localhost:7000`; set `VITE_API_URL` in a root `.env` if it differs.
 
 ## Roles and payments
