@@ -1,0 +1,11 @@
+
+{
+  "name": "milkline-backend",
+  "private": true,
+  "scripts": {
+  "dev": "npm --prefix Nodejs run dev",
+  "start": "npm --prefix Nodejs start",
+  "install:nodejs": "npm --prefix Nodejs install"
+}
+  
+}
