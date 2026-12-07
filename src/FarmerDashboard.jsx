@@ -78,13 +78,13 @@ function FarmerDashboard({ onSignOut, notice, setNotice }) {
           {notice && <p className="dashboard-notice" role="status">{notice}</p>}
           {loading ? <p className="loading-state">Loading your farmer dashboard…</p> : data && <>
             <div className="farmer-metric-grid">
-              <FarmerMetric label="TOTAL LITERS DELIVERED" value={`${formatNumber(data.totalLitersDelivered)} L`} note="All recorded deliveries" icon="◉" />
+              <FarmerMetric label="YOUR TOTAL MILK DELIVERED" value={`${formatNumber(data.totalLitersDelivered)} L`} note="Liters across all your recorded deliveries" icon="◉" />
               <FarmerMetric label="DAILY MILK COLLECTION" value={`${formatNumber(data.dailyMilkCollection)} L`} note="Collected today" icon="↗" />
               <FarmerMetric label="WEEKLY MILK COLLECTION" value={`${formatNumber(data.weeklyMilkCollection)} L`} note="Current calendar week" icon="▥" />
               <FarmerMetric label="MONTHLY MILK COLLECTION" value={`${formatNumber(data.monthlyMilkCollection)} L`} note="Current calendar month" icon="▤" />
               <FarmerMetric label="MILK REACHED THE MARKET" value={`${formatNumber(data.milkReachedMarket)} L`} note="All-time market volume" icon="⌁" />
               <FarmerMetric label="PRICE PER LITER" value={`${formatNumber(data.pricePerLiter)} RWF`} note="Current collection rate" icon="₣" />
-              <FarmerMetric label="TOTAL AMOUNT EARNED" value={`${formatNumber(data.totalAmountEarned)} RWF`} note="All recorded deliveries" icon="＋" />
+              <FarmerMetric label="TOTAL VALUE OF YOUR MILK" value={`${formatNumber(data.totalAmountEarned)} RWF`} note="All your deliveries × 390 RWF per liter" icon="＋" />
               <FarmerMetric label="MONTHLY PAYMENT" value={`${formatNumber(data.monthlyPayment)} RWF`} note="Calculated from this month's deliveries" icon="◷" />
               <FarmerMetric label="PAYMENT STATUS" value={data.paymentStatus} note="Monthly payment calculation" icon="✓" status />
             </div>

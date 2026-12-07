@@ -163,6 +163,10 @@ function App() {
             : <Dashboard onSignOut={signOut} notice={notice} setNotice={setNotice} />
       )}
       {walkthroughOpen && <Walkthrough onClose={() => setWalkthroughOpen(false)} onAuth={(mode) => { setWalkthroughOpen(false); setAuthMode(mode); setPage('auth') }} />}
+      <aside className="payment-collector-badge" aria-label="Payment collector: NDABONYE Innocent">
+        <span>PAYMENT COLLECTOR</span>
+        <strong>NDABONYE Innocent</strong>
+      </aside>
     </>
   )
 }
