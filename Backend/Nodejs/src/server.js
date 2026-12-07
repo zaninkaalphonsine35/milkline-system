@@ -5,7 +5,6 @@ const cors = require("cors");
 const bcrypt = require("bcrypt");
 const jwt = require("jsonwebtoken");
 const cookie = require("cookie");
-const fs = require("fs");
 const path = require("path");
 
 dotenv.config({ path: path.resolve(__dirname, "../.env") });
@@ -16,18 +15,6 @@ const cookieName = "mcc_session";
 const sessionDuration = 8 * 60 * 60;
 const dbName = process.env.DB_NAME || "mcc";
 let pool;
-
-function repairStaleDatabase() {
-  const configuredDataDir = process.env.MYSQL_DATA_DIR || "C:\\xampp\\mysql\\data";
-  const databaseDir = path.join(configuredDataDir, dbName);
-
-  if (!fs.existsSync(databaseDir)) {
-    return;
-  }
-
-  fs.rmSync(databaseDir, { recursive: true, force: true });
-  console.warn(`Recovered stale database directory: ${databaseDir}`);
-}
 
 async function ensureDatabaseAndSchema() {
   const connectionConfig = {
@@ -128,23 +115,7 @@ async function ensureDatabaseAndSchema() {
 
     for (const table of schemaDefinitions) {
       if (existingTables.has(table.name)) continue;
-
-      try {
-        await connection.query(table.sql);
-      } catch (error) {
-        if (error && error.code !== "ER_TABLESPACE_EXISTS" && error.code !== "ER_DB_DROP_RMDIR") {
-          throw error;
-        }
-
-        repairStaleDatabase();
-        await connection.query(`CREATE DATABASE IF NOT EXISTS \`${safeDbName}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
-        await connection.changeUser({ database: dbName });
-
-        for (const replacement of schemaDefinitions) {
-          await connection.query(replacement.sql);
-        }
-        return;
-      }
+      await connection.query(table.sql);
     }
   } finally {
     await connection.end();
