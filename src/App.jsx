@@ -1,7 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import AdminDashboard from './AdminDashboard.jsx'
 import FarmerDashboard from './FarmerDashboard.jsx'
+import AuditLogsPage from './pages/AuditLogsPage.jsx'
+import FarmersPage from './pages/FarmersPage.jsx'
+import MilkCollectionsPage from './pages/MilkCollectionsPage.jsx'
+import MonthlyPaymentsPage from './pages/MonthlyPaymentsPage.jsx'
+import UsersPage from './pages/UsersPage.jsx'
 import './App.css'
+
+const adminPages = {
+  users: UsersPage,
+  farmers: FarmersPage,
+  collections: MilkCollectionsPage,
+  payments: MonthlyPaymentsPage,
+  audit: AuditLogsPage,
+}
 
 const chapters = [
   {
@@ -12,9 +25,9 @@ const chapters = [
     stat: 'One clear view',
   },
   {
-    title: 'Create an account',
+    title: 'Account access',
     eyebrow: '02 / Registration',
-    text: 'New users can choose Register and enter their name, phone number, address, email, and a strong password. The system validates the details and protects the password with a one-way hash. After account creation, you are taken to Login, where the page welcomes you by name. Sign in to open your personal farmer dashboard.',
+    text: 'The system administrator creates user and farmer accounts so each person receives the correct access. Once your account is ready, sign in with your email and password to open your personal farmer dashboard.',
     visual: 'account',
     stat: 'Protected accounts',
   },
@@ -28,7 +41,7 @@ const chapters = [
   {
     title: 'Register each farmer',
     eyebrow: '04 / Farmers',
-    text: 'Before recording a delivery, add the farmer with their full name, phone number, address, and registration date. The system validates the required details and saves the profile as a farmer record. The farmer list helps staff select the right supplier, avoid confusing similar names, and keep delivery history attached to the correct person.',
+    text: 'The system administrator records each farmer with their full name, phone number, address, and registration date. The farmer list helps staff select the right supplier, avoid confusing similar names, and keep delivery history attached to the correct person.',
     visual: 'farmer',
     stat: 'Farmer records',
   },
@@ -55,7 +68,8 @@ const chapters = [
   },
 ]
 
-const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:7000').replace(/\/$/, '')
+const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
+const API_LOCATION = API_URL ? ` at ${API_URL}` : ''
 
 async function loadDashboard() {
   const [summary, farmerList, collectionRecords] = await Promise.all([
@@ -78,7 +92,7 @@ async function request(path, options = {}) {
       },
     })
   } catch {
-    throw new Error(`Cannot reach the API at ${API_URL}. Start it from the workspace root with npm run server.`)
+    throw new Error(`Cannot reach the API${API_LOCATION}. Start it from the workspace root with npm run server.`)
   }
   const result = await response.json().catch(() => ({}))
   if (!response.ok) throw new Error(result.message || 'Something went wrong. Please try again.')
@@ -94,10 +108,40 @@ function App() {
   const [accountType, setAccountType] = useState(() => sessionStorage.getItem('mcc-role') || '')
   const [accountName, setAccountName] = useState(() => sessionStorage.getItem('mcc-account-name') || '')
   const [welcomeName, setWelcomeName] = useState(() => sessionStorage.getItem('mcc-welcome-name') || '')
+  const [sessionChecked, setSessionChecked] = useState(() => !token)
   const [page, setPage] = useState(token ? 'dashboard' : 'home')
   const [authMode, setAuthMode] = useState('login')
   const [walkthroughOpen, setWalkthroughOpen] = useState(false)
   const [notice, setNotice] = useState('')
+
+  useEffect(() => {
+    if (!token) return undefined
+
+    let active = true
+    request('/api/auth/session')
+      .then(({ user }) => {
+        if (!active) return
+        sessionStorage.setItem('mcc-role', user.role)
+        sessionStorage.setItem('mcc-account-name', user.name)
+        setAccountType(user.role)
+        setAccountName(user.name)
+        setPage('dashboard')
+      })
+      .catch(() => {
+        if (!active) return
+        sessionStorage.removeItem('mcc-session')
+        sessionStorage.removeItem('mcc-role')
+        sessionStorage.removeItem('mcc-account-name')
+        setToken(null)
+        setAccountType('')
+        setAccountName('')
+        setPage('home')
+      })
+      .finally(() => {
+        if (active) setSessionChecked(true)
+      })
+    return () => { active = false }
+  }, [token])
 
   useEffect(() => {
     if (!walkthroughOpen) window.speechSynthesis?.cancel()
@@ -109,63 +153,62 @@ function App() {
     const form = new FormData(event.currentTarget)
     const values = Object.fromEntries(form.entries())
     try {
-      const result = await request(`/api/auth/${authMode === 'register' ? 'register' : 'login'}`, {
+      const result = await request(authMode === 'register' ? '/api/auth/register' : '/api/auth/login', {
         method: 'POST',
-        body: JSON.stringify(values),
+        body: JSON.stringify({ ...values, adminOnly: authMode === 'admin' }),
       })
-      if (authMode === 'register') {
-        const registeredName = result.user.name
-        sessionStorage.setItem('mcc-welcome-name', registeredName)
-        setWelcomeName(registeredName)
-        setAuthMode('login')
-        setNotice(`Welcome, ${registeredName}. Your account is ready. Please sign in.`)
-        return
-      }
       sessionStorage.setItem('mcc-session', 'active')
       const role = result.user.role || 'farmer'
       sessionStorage.setItem('mcc-role', role)
       sessionStorage.setItem('mcc-account-name', result.user.name)
       setToken('active')
+      setSessionChecked(false)
       setAccountType(role)
       setAccountName(result.user.name)
       sessionStorage.removeItem('mcc-welcome-name')
       setWelcomeName('')
       setPage('dashboard')
-      setNotice(`Welcome back, ${result.user.name}.`)
+      setNotice(authMode === 'register' ? `Account created. Welcome, ${result.user.name}.` : `Welcome back, ${result.user.name}.`)
     } catch (error) {
       setNotice(error.message)
     }
   }
 
-  function signOut() {
+  const signOut = useCallback(() => {
     request('/api/auth/logout', { method: 'POST' }).catch(() => {})
     sessionStorage.removeItem('mcc-session')
     sessionStorage.removeItem('mcc-role')
     sessionStorage.removeItem('mcc-account-name')
     setToken(null)
+    setSessionChecked(true)
     setAccountType('')
     setAccountName('')
     setPage('home')
     setNotice('You have been signed out.')
-  }
+  }, [])
 
   return (
     <>
-      {page === 'home' ? (
-        <Landing onPlay={() => setWalkthroughOpen(true)} onAuth={(mode) => { setAuthMode(mode); setPage('auth'); setNotice('') }} onAdmin={() => { setAuthMode('login'); setPage('auth'); setNotice('') }} />
+      {!sessionChecked ? (
+        <main className="loading-state" role="status">Checking your secure session…</main>
+      ) : page === 'home' ? (
+        <Landing onPlay={() => setWalkthroughOpen(true)} onAuth={(mode = 'login') => { setAuthMode(mode); setPage('auth'); setNotice('') }} onAdmin={() => { setAuthMode('admin'); setPage('auth'); setNotice('') }} />
       ) : page === 'auth' ? (
-        <AuthPage mode={authMode} setMode={setAuthMode} onSubmit={handleAuth} onBack={() => setPage('home')} notice={notice} welcomeName={welcomeName} />
+        <AuthPage onSubmit={handleAuth} onBack={() => setPage('home')} notice={notice} welcomeName={welcomeName} mode={authMode} onModeChange={(mode) => { setAuthMode(mode); setNotice('') }} />
       ) : (
         accountType === 'admin'
-          ? <AdminDashboard adminName={accountName} onSignOut={signOut} notice={notice} setNotice={setNotice} />
+          ? <AdminDashboard adminName={accountName} onSignOut={signOut} notice={notice} setNotice={setNotice} pages={adminPages} />
           : accountType === 'farmer'
             ? <FarmerDashboard onSignOut={signOut} notice={notice} setNotice={setNotice} />
-            : <Dashboard onSignOut={signOut} notice={notice} setNotice={setNotice} />
+            : <main className="auth-page"><section className="auth-form-side"><p className="form-notice" role="alert">This account does not have system access.</p><button className="button button-secondary" onClick={signOut}>Sign out</button></section></main>
       )}
-      {walkthroughOpen && <Walkthrough onClose={() => setWalkthroughOpen(false)} onAuth={(mode) => { setWalkthroughOpen(false); setAuthMode(mode); setPage('auth') }} />}
-      <aside className="payment-collector-badge" aria-label="Payment collector: NDABONYE Innocent">
-        <span>PAYMENT COLLECTOR</span>
+      {walkthroughOpen && <Walkthrough onClose={() => setWalkthroughOpen(false)} onAuth={() => { setWalkthroughOpen(false); setPage('auth') }} />}
+      <aside className="payment-collector-badge" aria-label="Milk supplier NDABONYE Innocent; system advisor and accountant MUKANIYOSENGA Donathile">
+        <span>MILK SUPPLIER</span>
         <strong>NDABONYE Innocent</strong>
+        <span>SYSTEM ADVISOR AND ACCOUNTANT</span>
+        <strong>MUKANIYOSENGA Donathile</strong>
+        <strong>0792351246 / 0781771445</strong>
       </aside>
     </>
   )
@@ -175,8 +218,8 @@ function Landing({ onPlay, onAuth, onAdmin }) {
   return (
     <main className="landing-shell">
       <header className="topbar">
-        <a className="brand" href="#home" aria-label="Milkline home"><Mark /><span>milkline<span className="brand-period">.</span></span></a>
-        <div className="topbar-right"><span className="availability"><i /> Collection center system</span><button className="text-link" onClick={() => onAuth('login')}>Sign in <span aria-hidden="true">↗</span></button></div>
+        <a className="brand" href="#home" aria-label="milklineAngInnoent home"><Mark /><span>milklineAngInnoent</span></a>
+        <div className="topbar-right"><span className="availability"><i /> Collection center system</span><button className="text-link" onClick={() => onAuth('register')}>Create account</button><button className="text-link" onClick={() => onAuth('login')}>Sign in <span aria-hidden="true">↗</span></button></div>
       </header>
 
       <section className="landing-hero" id="home">
@@ -187,7 +230,7 @@ function Landing({ onPlay, onAuth, onAdmin }) {
           <div className="presenter-line"><img className="presenter-photo" src="/angela%20jabico.png" alt="Portrait of ZANINKA Angela Jabico" /><span><strong>ZANINKA Angela Jabico</strong><small>Software Engineering student · ULK</small></span></div>
           <div className="hero-actions">
             <button className="button button-primary" onClick={onPlay}><span className="play-icon" aria-hidden="true">▶</span> Watch the introduction <span className="button-arrow" aria-hidden="true">↗</span></button>
-            <button className="button button-secondary" onClick={() => onAuth('register')}>Create an account</button>
+            <button className="button button-secondary" onClick={() => onAuth('register')}>Create farmer account</button>
             <button className="button button-secondary" onClick={onAdmin}>Admin access</button>
           </div>
           <p className="school-note">Kigali Independent University <span>·</span> Project presentation</p>
@@ -195,7 +238,7 @@ function Landing({ onPlay, onAuth, onAdmin }) {
 
         <div className="film-column">
           <button className="film-frame" onClick={onPlay} aria-label="Play system introduction">
-            <div className="film-topline"><span>INTRODUCING MILKLINE</span><span>04:20</span></div>
+            <div className="film-topline"><span>INTRODUCING MILKLINEANGINNOENT</span><span>04:20</span></div>
             <div className="film-art" aria-hidden="true">
               <div className="sun-disc" />
               <div className="hill hill-back" /><div className="hill hill-front" />
@@ -258,12 +301,12 @@ function Walkthrough({ onClose, onAuth }) {
   }
 
   return (
-    <div className="walkthrough-overlay" role="dialog" aria-modal="true" aria-label="Milkline system introduction">
-      <div className="walkthrough-header"><a className="brand" href="#home"><Mark /><span>milkline<span className="brand-period">.</span></span></a><div className="walkthrough-label"><span className="live-dot" /> SYSTEM INTRODUCTION <span>·</span> {String(active + 1).padStart(2, '0')} / 07</div><button className="icon-button close-button" onClick={onClose} aria-label="Close introduction">×</button></div>
+    <div className="walkthrough-overlay" role="dialog" aria-modal="true" aria-label="milklineAngInnoent system introduction">
+      <div className="walkthrough-header"><a className="brand" href="#home"><Mark /><span>milklineAngInnoent</span></a><div className="walkthrough-label"><span className="live-dot" /> SYSTEM INTRODUCTION <span>·</span> {String(active + 1).padStart(2, '0')} / 07</div><button className="icon-button close-button" onClick={onClose} aria-label="Close introduction">×</button></div>
       <div className="walkthrough-content">
         <div className={`scene scene-${chapter.visual}`}>
           <div className="scene-grid" />
-          <div className="scene-watermark"><Mark /> MILKLINE / COLLECTION CENTER</div>
+          <div className="scene-watermark"><Mark /> MILKLINEANGINNOENT / COLLECTION CENTER</div>
           <div className="scene-visual-content"><SceneVisual type={chapter.visual} /></div>
           <div className="scene-footer"><span>{chapter.eyebrow}</span><span>{chapter.stat}</span></div>
         </div>
@@ -276,7 +319,7 @@ function Walkthrough({ onClose, onAuth }) {
             <button className="button button-primary narration-button" onClick={togglePlay}><span aria-hidden="true">{playing ? 'Ⅱ' : '▶'}</span>{playing ? 'Pause narration' : 'Play narration'}</button>
             <span className="narration-disclaimer">Uses your device voice, not a recording of Angela.</span>
           </div>
-          {active === chapters.length - 1 && <div className="walkthrough-end-actions"><button className="button button-primary" onClick={() => onAuth('register')}>Register <span>↗</span></button><button className="button button-outline-light" onClick={() => onAuth('login')}>Login <span>↗</span></button></div>}
+          {active === chapters.length - 1 && <div className="walkthrough-end-actions"><button className="button button-primary" onClick={onAuth}>Sign in <span>↗</span></button></div>}
         </div>
       </div>
       <div className="chapter-track"><div className="chapter-progress"><span style={{ width: `${((active + 1) / chapters.length) * 100}%` }} /></div><div className="chapter-buttons">{chapters.map((item, index) => <button key={item.eyebrow} className={active === index ? 'chapter-button active' : 'chapter-button'} onClick={() => selectChapter(index)}><span>{String(index + 1).padStart(2, '0')}</span>{item.title}</button>)}</div></div>
@@ -293,13 +336,12 @@ function SceneVisual({ type }) {
   return <div className="scene-welcome"><div className="welcome-sun" /><div className="welcome-copy"><span>FROM THE FIELD</span><strong>Care in.<br />Clarity out.</strong><i>Milk collection, made visible.</i></div><div className="welcome-milk"><div /><span /></div><div className="welcome-code"><small>COLLECTION RECORD</small><code>payment = liters × 390</code><code>save(securely)</code></div><div className="welcome-pulse" /></div>
 }
 
-function AuthPage({ mode, setMode, onSubmit, onBack, notice, welcomeName }) {
+function AuthPage({ onSubmit, onBack, notice, welcomeName, mode, onModeChange }) {
   const registering = mode === 'register'
-
   return (
     <main className="auth-page">
       <div className="auth-aside">
-        <button className="brand" onClick={onBack}><Mark /><span>milkline<span className="brand-period">.</span></span></button>
+        <button className="brand" onClick={onBack}><Mark /><span>milklineAngInnoent</span></button>
         <div className="auth-aside-copy">
           <p className="eyebrow">A BETTER DAILY RECORD</p>
           <h1>Good work<br />deserves <em>good records.</em></h1>
@@ -310,21 +352,23 @@ function AuthPage({ mode, setMode, onSubmit, onBack, notice, welcomeName }) {
       <section className="auth-form-side">
         <button className="back-link" onClick={onBack}>← <span>Back to introduction</span></button>
         <div className="auth-form-wrap">
-          <p className="eyebrow">{registering ? 'GET STARTED' : 'WELCOME BACK'}</p>
-          <h2>{registering ? 'Create your account' : welcomeName ? `Welcome, ${welcomeName}` : 'Sign in to Milkline'}</h2>
-          <p className="auth-helper">{registering ? 'Create your farmer profile to get started.' : 'Sign in to view your farmer dashboard.'}</p>
+          <p className="eyebrow">WELCOME BACK</p>
+          <h2>{welcomeName ? `Welcome, ${welcomeName}` : registering ? 'Create your farmer account' : mode === 'admin' ? 'Administrator sign in' : 'Sign in to milklineAngInnoent'}</h2>
+          <p className="auth-helper">{registering ? 'Register as a farmer to record and manage your own milk deliveries.' : mode === 'admin' ? 'Administrator credentials are required to access system management.' : 'Sign in to your assigned dashboard.'}</p>
           <form onSubmit={onSubmit} className="account-form">
             {registering && <>
-              <label>Full name<input name="name" autoComplete="name" placeholder="Your full name" required minLength="2" /></label>
-              <label>Phone number<input name="phone" type="tel" autoComplete="tel" placeholder="+250 …" required /></label>
-              <label>Address<input name="address" autoComplete="street-address" placeholder="District, sector or village" required /></label>
+              <label>Full name<input name="name" type="text" autoComplete="name" minLength="2" maxLength="120" placeholder="Your full name" required /></label>
+              <label>Phone number<input name="phone" type="tel" autoComplete="tel" maxLength="40" placeholder="+250 …" required /></label>
+              <label>Address<input name="address" type="text" autoComplete="street-address" maxLength="255" placeholder="District, sector or village" required /></label>
             </>}
             <label>Email address<input name="email" type="email" autoComplete="email" placeholder="name@example.com" required /></label>
-            <label>Password<input name="password" type="password" autoComplete={registering ? 'new-password' : 'current-password'} placeholder={registering ? 'At least 8 characters' : 'Enter your password'} required minLength={registering ? 8 : undefined} /></label>
+            <label>Password<input name="password" type="password" autoComplete={registering ? 'new-password' : 'current-password'} minLength={registering ? 8 : undefined} maxLength="72" placeholder={registering ? 'At least 8 characters' : 'Enter your password'} required /></label>
             {notice && <p className="form-notice" role="status">{notice}</p>}
-            <button className="button button-primary form-submit" type="submit">{registering ? 'Create account' : 'Sign in'} <span aria-hidden="true">↗</span></button>
+            <button className="button button-primary form-submit" type="submit">{registering ? 'Create account' : mode === 'admin' ? 'Administrator sign in' : 'Sign in'} <span aria-hidden="true">↗</span></button>
           </form>
-          <p className="auth-switch">{registering ? 'Already have an account?' : 'New to the collection center?'} <button onClick={() => setMode(registering ? 'login' : 'register')}>{registering ? 'Sign in' : 'Register'}</button></p>
+          {mode !== 'admin' && <p className="auth-switch">{registering ? 'Already have an account?' : 'New to the collection center?'} <button type="button" onClick={() => onModeChange(registering ? 'login' : 'register')}>{registering ? 'Sign in' : 'Create a farmer account'}</button></p>}
+          {mode !== 'admin' && <p className="auth-switch"><button type="button" onClick={() => onModeChange('admin')}>Administrator sign in</button></p>}
+          {mode === 'admin' && <p className="auth-switch"><button type="button" onClick={() => onModeChange('login')}>Back to farmer sign in</button></p>}
           <p className="auth-security">⌑ <span>Your password is securely hashed and never shown in your dashboard.</span></p>
         </div>
       </section>
@@ -397,10 +441,10 @@ function Dashboard({ onSignOut, notice, setNotice }) {
   }
 
   if (view === 'collections') {
-    return <main className="dashboard-shell"><aside className="app-sidebar"><a className="brand" href="#dashboard"><Mark /><span>milkline<span className="brand-period">.</span></span></a><span className="sidebar-label">COLLECTION CENTER</span><nav className="side-nav"><button className="side-nav-item" onClick={() => setView('overview')}><span>◫</span>Overview</button><button className="side-nav-item" onClick={() => setView('farmers')}><span>♙</span>Farmers</button><button className="side-nav-item selected"><span>↗</span>Milk records</button></nav><div className="sidebar-bottom"><span className="sidebar-user">ZA</span><span><strong>ZANINKA Angela</strong><small>Center administrator</small></span><button onClick={onSignOut} aria-label="Sign out" title="Sign out">↗</button></div></aside><section className="dashboard-main"><header className="dashboard-topbar"><span className="breadcrumb">MILKLINE <i>/</i> MILK RECORDS</span><div><span className="secure-badge">⌑ SECURE SESSION</span><button className="topbar-date" onClick={refresh}>↻ Refresh</button></div></header><div className="dashboard-content"><div className="dashboard-title-row"><div><p className="eyebrow">COLLECTION CENTER · KIGALI</p><h1>Milk collections</h1><p className="dashboard-subtitle">Every delivery, volume, and calculated payment in one record.</p></div><span className="rate-note">390 RWF / liter</span></div>{notice && <p className="dashboard-notice" role="status">{notice}</p>}{loading ? <p className="loading-state">Loading your records…</p> : <section className="data-panel full-panel"><div className="panel-heading"><span><small>COLLECTION LEDGER</small><h2>{collections.length} records</h2></span></div><CollectionTable records={collections} /></section>}</div></section></main>
+    return     <main className="dashboard-shell"><aside className="app-sidebar"><a className="brand" href="#dashboard"><Mark /><span>milklineAngInnoent</span></a><span className="sidebar-label">COLLECTION CENTER</span><nav className="side-nav"><button className="side-nav-item" onClick={() => setView('overview')}><span>◫</span>Overview</button><button className="side-nav-item" onClick={() => setView('farmers')}><span>♙</span>Farmers</button><button className="side-nav-item selected"><span>↗</span>Milk records</button></nav><div className="sidebar-bottom"><span className="sidebar-user">ZA</span><span><strong>ZANINKA Angela</strong><small>Center administrator</small></span><button onClick={onSignOut} aria-label="Sign out" title="Sign out">↗</button></div></aside><section className="dashboard-main"><header className="dashboard-topbar"><span className="breadcrumb">MILKLINEANGINNOENT <i>/</i> MILK RECORDS</span><div><span className="secure-badge">⌑ SECURE SESSION</span><button className="topbar-date" onClick={refresh}>↻ Refresh</button></div></header><div className="dashboard-content"><div className="dashboard-title-row"><div><p className="eyebrow">COLLECTION CENTER · KIGALI</p><h1>Milk collections</h1><p className="dashboard-subtitle">Every delivery, volume, and calculated payment in one record.</p></div><span className="rate-note">390 RWF / liter</span></div>{notice && <p className="dashboard-notice" role="status">{notice}</p>}{loading ? <p className="loading-state">Loading your records…</p> : <section className="data-panel full-panel"><div className="panel-heading"><span><small>COLLECTION LEDGER</small><h2>{collections.length} records</h2></span></div><CollectionTable records={collections} /></section>}</div></section></main>
   }
 
-  return <main className="dashboard-shell"><aside className="app-sidebar"><a className="brand" href="#dashboard"><Mark /><span>milkline<span className="brand-period">.</span></span></a><span className="sidebar-label">COLLECTION CENTER</span><nav className="side-nav">{[['overview', '◫', 'Overview'], ['farmers', '♙', 'Farmers'], ['collections', '↗', 'Milk records']].map(([key, icon, label]) => <button key={key} className={view === key ? 'side-nav-item selected' : 'side-nav-item'} onClick={() => { setView(key); setNotice('') }}><span>{icon}</span>{label}</button>)}</nav><div className="sidebar-bottom"><span className="sidebar-user">ZA</span><span><strong>ZANINKA Angela</strong><small>Center administrator</small></span><button onClick={onSignOut} aria-label="Sign out" title="Sign out">↗</button></div></aside><section className="dashboard-main"><header className="dashboard-topbar"><span className="breadcrumb">MILKLINE <i>/</i> {view.toUpperCase()}</span><div><span className="secure-badge">⌑ SECURE SESSION</span><button className="topbar-date" onClick={refresh}>↻ Refresh</button></div></header><div className="dashboard-content"><div className="dashboard-title-row"><div><p className="eyebrow">COLLECTION CENTER · KIGALI</p><h1>{view === 'overview' ? 'Good morning, Angela.' : view === 'farmers' ? 'Farmer records' : 'Milk collections'}</h1><p className="dashboard-subtitle">{view === 'overview' ? 'Here is your center at a glance.' : view === 'farmers' ? 'Keep your supplier details current and easy to find.' : 'Every delivery, volume, and calculated payment in one record.'}</p></div><span className="today-date">{new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</span></div>{notice && <p className="dashboard-notice" role="status">{notice}</p>}{loading ? <p className="loading-state">Loading your records…</p> : <>{view === 'overview' && <><div className="metric-grid"><Metric label="REGISTERED FARMERS" value={data?.totalFarmers ?? 0} note="Active supplier records" icon="♙" /><Metric label="MILK COLLECTED" value={`${Number(data?.totalLiters ?? 0).toLocaleString()} L`} note="Across all recorded deliveries" icon="◉" /><Metric label="PAYMENTS CALCULATED" value={`${Number(data?.totalPayment ?? 0).toLocaleString()} RWF`} note="At 390 RWF per liter" icon="↗" /></div><div className="dashboard-panels"><section className="data-panel collection-panel"><div className="panel-heading"><span><small>QUICK ACTION</small><h2>Record a collection</h2></span><span className="panel-symbol">＋</span></div><form className="inline-form" onSubmit={addCollection}><label>Farmer<select name="farmerId" required defaultValue=""><option value="" disabled>Select a farmer</option>{farmers.map((farmer) => <option value={farmer.id} key={farmer.id}>{farmer.name}</option>)}</select></label><label>Liters collected<input name="liters" type="number" min="0.1" step="0.1" placeholder="e.g. 12.5" required onChange={(event) => { const output = event.currentTarget.form?.querySelector('[data-payment]'); if (output) output.textContent = `${(Number(event.currentTarget.value) * 390 || 0).toLocaleString()} RWF` }} /></label><div className="payment-preview"><span>CALCULATED PAYMENT</span><strong data-payment>0 RWF</strong></div><button className="button button-primary" type="submit">Save collection <span>↗</span></button></form></section><section className="data-panel recent-panel"><div className="panel-heading"><span><small>LATEST ACTIVITY</small><h2>Recent collections</h2></span><button className="panel-link" onClick={() => setView('collections')}>View all →</button></div><CollectionTable records={data?.recentCollections ?? []} /></section></div></>}{view === 'farmers' && <div className="dashboard-panels"><section className="data-panel collection-panel"><div className="panel-heading"><span><small>NEW SUPPLIER</small><h2>Add a farmer</h2></span></div><form className="stacked-form" onSubmit={addFarmer}><label>Full name<input name="name" required placeholder="Farmer full name" /></label><label>Phone number<input name="phone" type="tel" required placeholder="+250 …" /></label><label>Address<input name="address" required placeholder="District, sector or village" /></label><label>Registration date<input name="registrationDate" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} /></label><button className="button button-primary" type="submit">Add farmer <span>↗</span></button></form></section><section className="data-panel recent-panel"><div className="panel-heading"><span><small>SUPPLIER DIRECTORY</small><h2>{farmers.length} farmers</h2></span></div><div className="farmer-list">{farmers.map((farmer) => <div className="farmer-row" key={farmer.id}><span className="farmer-avatar-small">{farmer.name?.slice(0, 1).toUpperCase()}</span><span><strong>{farmer.name}</strong><small>{farmer.phone} · {farmer.address}</small></span><time>{new Date(farmer.registrationDate).toLocaleDateString('en-GB')}</time></div>)}</div></section></div>}{view === 'collections' && <section className="data-panel full-panel"><div className="panel-heading"><span><small>COLLECTION LEDGER</small><h2>All milk records</h2></span><span className="rate-note">390 RWF / liter</span></div><CollectionTable records={data?.recentCollections ?? []} /></section>}</>}</div></section></main>
+  return <main className="dashboard-shell"><aside className="app-sidebar"><a className="brand" href="#dashboard"><Mark /><span>milklineAngInnoent</span></a><span className="sidebar-label">COLLECTION CENTER</span><nav className="side-nav">{[['overview', '◫', 'Overview'], ['farmers', '♙', 'Farmers'], ['collections', '↗', 'Milk records']].map(([key, icon, label]) => <button key={key} className={view === key ? 'side-nav-item selected' : 'side-nav-item'} onClick={() => { setView(key); setNotice('') }}><span>{icon}</span>{label}</button>)}</nav><div className="sidebar-bottom"><span className="sidebar-user">ZA</span><span><strong>ZANINKA Angela</strong><small>Center administrator</small></span><button onClick={onSignOut} aria-label="Sign out" title="Sign out">↗</button></div></aside><section className="dashboard-main"><header className="dashboard-topbar"><span className="breadcrumb">MILKLINEANGINNOENT <i>/</i> {view.toUpperCase()}</span><div><span className="secure-badge">⌑ SECURE SESSION</span><button className="topbar-date" onClick={refresh}>↻ Refresh</button></div></header><div className="dashboard-content"><div className="dashboard-title-row"><div><p className="eyebrow">COLLECTION CENTER · KIGALI</p><h1>{view === 'overview' ? 'Good morning, Angela.' : view === 'farmers' ? 'Farmer records' : 'Milk collections'}</h1><p className="dashboard-subtitle">{view === 'overview' ? 'Here is your center at a glance.' : view === 'farmers' ? 'Keep your supplier details current and easy to find.' : 'Every delivery, volume, and calculated payment in one record.'}</p></div><span className="today-date">{new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</span></div>{notice && <p className="dashboard-notice" role="status">{notice}</p>}{loading ? <p className="loading-state">Loading your records…</p> : <>{view === 'overview' && <><div className="metric-grid"><Metric label="REGISTERED FARMERS" value={data?.totalFarmers ?? 0} note="Active supplier records" icon="♙" /><Metric label="MILK COLLECTED" value={`${Number(data?.totalLiters ?? 0).toLocaleString()} L`} note="Across all recorded deliveries" icon="◉" /><Metric label="PAYMENTS CALCULATED" value={`${Number(data?.totalPayment ?? 0).toLocaleString()} RWF`} note="At 390 RWF per liter" icon="↗" /></div><div className="dashboard-panels"><section className="data-panel collection-panel"><div className="panel-heading"><span><small>QUICK ACTION</small><h2>Record a collection</h2></span><span className="panel-symbol">＋</span></div><form className="inline-form" onSubmit={addCollection}><label>Farmer<select name="farmerId" required defaultValue=""><option value="" disabled>Select a farmer</option>{farmers.map((farmer) => <option value={farmer.id} key={farmer.id}>{farmer.name}</option>)}</select></label><label>Liters collected<input name="liters" type="number" min="0.1" step="0.1" placeholder="e.g. 12.5" required onChange={(event) => { const output = event.currentTarget.form?.querySelector('[data-payment]'); if (output) output.textContent = `${(Number(event.currentTarget.value) * 390 || 0).toLocaleString()} RWF` }} /></label><div className="payment-preview"><span>CALCULATED PAYMENT</span><strong data-payment>0 RWF</strong></div><button className="button button-primary" type="submit">Save collection <span>↗</span></button></form></section><section className="data-panel recent-panel"><div className="panel-heading"><span><small>LATEST ACTIVITY</small><h2>Recent collections</h2></span><button className="panel-link" onClick={() => setView('collections')}>View all →</button></div><CollectionTable records={data?.recentCollections ?? []} /></section></div></>}{view === 'farmers' && <div className="dashboard-panels"><section className="data-panel collection-panel"><div className="panel-heading"><span><small>NEW SUPPLIER</small><h2>Add a farmer</h2></span></div><form className="stacked-form" onSubmit={addFarmer}><label>Full name<input name="name" required placeholder="Farmer full name" /></label><label>Phone number<input name="phone" type="tel" required placeholder="+250 …" /></label><label>Address<input name="address" required placeholder="District, sector or village" /></label><label>Registration date<input name="registrationDate" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} /></label><button className="button button-primary" type="submit">Add farmer <span>↗</span></button></form></section><section className="data-panel recent-panel"><div className="panel-heading"><span><small>SUPPLIER DIRECTORY</small><h2>{farmers.length} farmers</h2></span></div><div className="farmer-list">{farmers.map((farmer) => <div className="farmer-row" key={farmer.id}><span className="farmer-avatar-small">{farmer.name?.slice(0, 1).toUpperCase()}</span><span><strong>{farmer.name}</strong><small>{farmer.phone} · {farmer.address}</small></span><time>{new Date(farmer.registrationDate).toLocaleDateString('en-GB')}</time></div>)}</div></section></div>}{view === 'collections' && <section className="data-panel full-panel"><div className="panel-heading"><span><small>COLLECTION LEDGER</small><h2>All milk records</h2></span><span className="rate-note">390 RWF / liter</span></div><CollectionTable records={data?.recentCollections ?? []} /></section>}</>}</div></section></main>
 }
 
 function Metric({ label, value, note, icon }) {

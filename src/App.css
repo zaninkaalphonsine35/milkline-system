@@ -183,7 +183,7 @@
   }
 }
 
-/* Milkline experience */
+/* milklineAngInnoent experience */
 .landing-shell {
   --ink: #172820;
   --muted: #69766d;
@@ -382,6 +382,21 @@
 .payment-status.pending { color: #8b6c35; background: #f5f0df; }
 .admin-history-panel { margin-top: 13px; scroll-margin-top: 20px; }
 .admin-title-row { align-items: end; }
+.admin-dashboard-shell .app-sidebar .brand { max-width: 100%; font-size: 15px; }
+.admin-management-panel { margin-top: 0; }
+.admin-create-button { min-height: 36px; font-size: 10px; }
+.admin-record-form { margin: 0 0 20px; padding: 16px; border: 1px solid #e1e6dc; background: #f7f8f2; }
+.admin-record-form h3 { margin: 0 0 13px; color: #314636; font: 400 17px 'DM Serif Display', Georgia, serif; }
+.admin-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.admin-form-grid label { display: flex; min-width: 0; flex-direction: column; gap: 6px; color: #455749; font-size: 9px; font-weight: 600; }
+.admin-form-grid input, .admin-form-grid select { width: 100%; min-height: 38px; padding: 0 10px; border: 1px solid #d9dfd4; border-radius: 3px; color: #23372a; background: #fbfbf7; font: 400 10px 'DM Sans', sans-serif; }
+.admin-form-actions { display: flex; gap: 8px; margin-top: 14px; }
+.admin-form-actions .button { min-height: 36px; font-size: 10px; }
+.admin-form-note { margin: 10px 0 0; color: #788577; font-size: 9px; }
+.admin-management-panel .table-wrap td { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.admin-management-panel .table-wrap td:nth-last-child(2) { white-space: normal; }
+.admin-delete-link { color: #a64c42; }
+.admin-delete-link:hover { color: #7c3029; }
 
 @media (max-width: 1050px) {
   .farmer-metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -401,6 +416,9 @@
   .month-picker input { width: 100%; }
   .admin-farmers-panel { padding-inline: 11px; }
   .admin-farmers-panel .table-wrap { margin-inline: -5px; }
+  .admin-form-grid { grid-template-columns: 1fr; }
+  .admin-dashboard-shell .app-sidebar .side-nav { justify-content: flex-start; overflow-x: auto; }
+  .admin-dashboard-shell .side-nav-item { flex: 0 0 auto; }
 }
 
 @media (max-width: 420px) {

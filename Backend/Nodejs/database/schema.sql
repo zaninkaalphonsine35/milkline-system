@@ -61,3 +61,18 @@ CREATE TABLE IF NOT EXISTS farmer_monthly_payments (
   CONSTRAINT fk_monthly_payment_farmer FOREIGN KEY (farmer_id) REFERENCES farmers (id),
   CONSTRAINT fk_monthly_payment_user FOREIGN KEY (paid_by) REFERENCES users (id)
 );
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  actor_user_id INT UNSIGNED NULL,
+  actor_name VARCHAR(120) NOT NULL,
+  action VARCHAR(20) NOT NULL,
+  table_name VARCHAR(64) NOT NULL,
+  record_id VARCHAR(64) NOT NULL,
+  old_values JSON NULL,
+  new_values JSON NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_audit_logs_created_at (created_at),
+  KEY idx_audit_logs_actor (actor_user_id)
+);

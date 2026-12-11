@@ -1,23 +1,37 @@
 # Milk Collection Center
 
-Milkline is a React and Express application for farmer records, milk collection, and payment tracking at 390 RWF per liter. The first screen contains a seven-chapter introduction, registration and sign-in, and a protected collection dashboard.
+milklineAngInnoent is a React and Express application for farmer records, milk collection, and payment tracking at 390 RWF per liter. The first screen contains a seven-chapter introduction, farmer registration and sign-in, and protected farmer and administrator dashboards.
 
 ## Run locally
 
-1. Create a MySQL database using `Backend/Nodejs/schema.sql` (the matching copy is in `Backend/Nodejs/database/schema.sql`). The schema creates the `users`, `farmers`, `milk_collections`, and `farmer_monthly_payments` tables without deleting legacy data.
-2. Copy `Backend/Nodejs/.env.example` to `Backend/Nodejs/.env` and set your MySQL password and a unique, long `JWT_SECRET`.
+1. Create a MySQL database using `Backend/Nodejs/schema.sql` (the matching copy is in `Backend/Nodejs/database/schema.sql`). The schema creates the `users`, `farmers`, `milk_collections`, `farmer_monthly_payments`, and `audit_logs` tables without deleting existing data. The API also creates missing tables during startup. Back up the database before any manual reset.
+2. Copy `Backend/Nodejs/.env.example` to `Backend/Nodejs/.env` and set your MySQL password, the administrator's email in `ADMIN_EMAIL`, and a unique, long `JWT_SECRET`.
 3. Run `npm install` in the workspace root and in `Backend/Nodejs` if dependencies are not installed.
 4. From the workspace root, run `npm run dev` to start Vite and the API together.
    Alternatively, run `cd Backend && npm run dev` to start only the API, or `cd Backend/Nodejs && npm run dev` for the backend package directly.
-5. Open the Vite URL shown in the terminal. The API defaults to `http://localhost:7000`; set `VITE_API_URL` in a root `.env` if it differs.
+5. Open the Vite URL shown in the terminal. During development, Vite proxies `/api` requests to `http://localhost:7000`, including when Vite uses another port. For a separately hosted API, set `VITE_API_URL` in a root `.env` and configure `FRONTEND_ORIGIN` to the frontend's exact origin.
 
-## Roles and payments
+## Deploy the complete app to Vercel
 
-Public registration always creates a farmer account. Create Angela's account with the name `ZANINKA Angela Jabico`, set `ADMIN_EMAIL` in `Backend/Nodejs/.env` to her email, and restart the API. The startup migration makes that email the only admin and demotes every other account to farmer; no public admin signup is available. Keep `ADMIN_EMAIL` and `JWT_SECRET` private.
+The root `api/[...path].js` function serves the Express API on the same origin as the Vite frontend. Configure these Vercel project environment variables for Production and Preview before using sign-in or farmer records:
 
-Each farmer delivery is an append-only collection record. Monthly liters and amounts are aggregated from those records at 390 RWF per liter. Admins can inspect any farmer's delivery history and mark that farmer's monthly payment Paid. Adding another delivery to a previously paid month resets that month's status to Pending.
+- `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, and `DB_PASSWORD` for a reachable hosted MySQL database.
+- `DB_SSL=true` when the database provider requires verified TLS.
+- `ADMIN_EMAIL` for the administrator account and a new, long, random `JWT_SECRET`.
 
-The API uses HTTP-only session cookies, so configure `FRONTEND_ORIGIN` to the exact frontend origin. Production deployments must use HTTPS so the session cookie is marked secure.
+The Vercel API validates this configuration and reports a clear unavailable response until it is set. Its database user needs permission to create or alter the application tables. The local `.env` and a database on `localhost` are not available to Vercel. Existing local farmer and payment records are not automatically copied; back up and migrate them to the hosted database separately before switching users to the deployed app. Never commit `.env` files or place real farmer records in GitHub.
+
+## Administrator, farmers, and CRUD
+
+Self-registration creates farmer accounts only. The landing page offers separate farmer and **Administrator sign in** forms; administrator sign-in is also enforced by the API, not just by the form. Set `ADMIN_EMAIL` in `Backend/Nodejs/.env` and run `npm --prefix Backend/Nodejs run admin:create` from the workspace root in an interactive terminal to create the administrator as `MUKANIYOSENGA Donathile`; the password is requested without echoing it and stored only as a hash. Restart the API afterward. Startup grants administrator access only to the configured email with that exact name and demotes other accounts. Without a configured `ADMIN_EMAIL`, administrative CRUD pages stay inaccessible. The administrator can create farmer accounts from the Users page or use **Create account** on an unlinked farmer in the Farmers page. Keep `ADMIN_EMAIL` and `JWT_SECRET` private, and never put passwords in source code or terminal command arguments.
+
+The verified administrator can create, read, update, and delete users, farmer profiles, all milk collections, and monthly payments. A farmer can register, then read and manage only their own milk deliveries; the server enforces ownership for each write. Each delivery is a separate record, including multiple deliveries on the same day. Older delivery records remain in the database until an authorized user explicitly deletes them. Payment amounts and liters are calculated from collection records at 390 RWF per liter. Creating, editing, or deleting a delivery refreshes the affected monthly payment total.
+
+Each successful administrator or farmer create, update, or delete of a delivery is recorded in `audit_logs` in the same database transaction as the change. Administrator actions are visible in the admin audit page; audit records cannot be modified or deleted.
+
+The API uses HTTP-only session cookies and validates the server session before displaying a dashboard. Configure `FRONTEND_ORIGIN` to the exact frontend origin. Production deployments must use HTTPS so the session cookie is marked secure.
+
+The collection center identifies the milk supplier as **NDABONYE Innocent**. The system advisor and accountant is **MUKANIYOSENGA Donathile**, reachable at **0792351246 / 0781771445**.
 
 ## Welcome presentation
 
